@@ -38,14 +38,36 @@ jobs:
           echo "Using OpenRouter model: $model"
 
       - name: Run AI reviewer through OpenRouter
+        id: review
         env:
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          FAIL_CLOSED: ${{ vars.AI_REVIEW_FAIL_CLOSED }}
         run: |
+          # Exit codes of ai_review.py: 0 verdict written, 3 OpenRouter unavailable,
+          # 4 diff too large, anything else is a configuration or input error.
+          set +e
           python scripts/ai_review.py \
             --diff pr.diff \
             --out ai-review-verdict.json
+          code=$?
+          set -e
+          echo "exit_code=$code" >> "$GITHUB_OUTPUT"
+          case "$code" in
+            0) ;;
+            3|4)
+              if [ "$FAIL_CLOSED" = "true" ]; then
+                exit "$code"
+              fi
+              echo "::warning::The AI review was not performed (exit code $code). The merge is not blocked; set the AI_REVIEW_FAIL_CLOSED variable to true to block it."
+              echo "The AI review was not performed (exit code $code): OpenRouter was unavailable or the diff is too large. See the job log. The merge is not blocked." > ai-review-summary.txt
+              ;;
+            *)
+              exit "$code"
+              ;;
+          esac
 
       - name: Validate AI verdict
+        if: steps.review.outputs.exit_code == '0'
         run: |
           python scripts/validate_ai_review.py ai-review-verdict.json > ai-review-summary.txt
           cat ai-review-summary.txt
@@ -77,8 +99,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
         run: |
+          marker='<!-- ai-review-comment -->'
           {
+            echo "$marker"
             echo "## AI review"
             echo
             if [ -f ai-review-summary.txt ]; then
@@ -100,4 +125,12 @@ jobs:
             echo
             echo "</details>"
           } > ai-review-comment.md
-          gh pr comment "$PR_NUMBER" --body-file ai-review-comment.md
+          # Keep a single comment per PR: update the one that carries the marker.
+          comment_id=$(gh api "repos/$REPO/issues/$PR_NUMBER/comments" --paginate \
+            --jq ".[] | select(.body | contains(\"$marker\")) | .id" | tail -n 1)
+          if [ -n "$comment_id" ]; then
+            gh api --method PATCH "repos/$REPO/issues/comments/$comment_id" \
+              -F body=@ai-review-comment.md > /dev/null
+          else
+            gh pr comment "$PR_NUMBER" --body-file ai-review-comment.md
+          fi
