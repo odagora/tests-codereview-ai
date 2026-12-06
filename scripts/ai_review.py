@@ -47,7 +47,7 @@ def build_payload(prompt: str, diff: str, schema: dict[str, Any], model: str) ->
         "response_format": {
             "type": "json_schema",
             "json_schema": {
-                "name": "payments_svc_ai_review",
+                "name": "tests_codereview_ai_review",
                 "strict": True,
                 "schema": schema,
             },
@@ -64,8 +64,8 @@ def call_openrouter(payload: dict[str, Any], api_key: str) -> dict[str, Any]:
         headers={
             "Authorization": f"Bearer {api_key}",
             "Content-Type": "application/json",
-            "HTTP-Referer": "https://github.com/jsrsolarte/payments-svc",
-            "X-OpenRouter-Title": "payments-svc AI review",
+            "HTTP-Referer": "https://github.com/odagora/tests-codereview-ai",
+            "X-OpenRouter-Title": "tests-codereview-ai AI review",
         },
     )
     try:
@@ -167,7 +167,7 @@ def write_json(path: Path, data: dict[str, Any]) -> None:
 
 
 def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Run the payments-svc AI reviewer.")
+    parser = argparse.ArgumentParser(description="Run the tests-codereview-ai AI reviewer.")
     parser.add_argument("--diff", required=True, type=Path, help="Path to the pull request diff.")
     parser.add_argument("--out", required=True, type=Path, help="Path to write the verdict JSON.")
     parser.add_argument("--prompt", default=Path("prompts/ci-review.md"), type=Path)
