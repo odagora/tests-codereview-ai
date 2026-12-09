@@ -36,6 +36,8 @@ Each entry in `samples/ci/gate-runs.json` captures:
 - the action suggested by the AI
 - the action a human reviewer would choose
 - the lesson from the disagreement or agreement
+- whether the case is `real` or `synthetic` (`source`)
+- the model that produced the AI verdict (`model`, required for `real` cases)
 
 This turns the class 15 PR comment into measurable evidence. Instead of asking "did the model sound convincing?", the team asks "does this rule agree with humans often enough to warn or block?"
 
@@ -64,12 +66,20 @@ In every stage, invalid JSON or a broken workflow still fails CI. Only the model
 - The script reports agreement rate, false positives and false negatives per rule. It does not compute Cohen's kappa.
 - The dataset in `samples/ci/gate-runs.json` is a small class demo. With fewer cases than the minimums above, every rule stays in `shadow`, even when agreement is 100%.
 
+### Provenance of a gate run
+
+- `source` is `real` for cases taken from reviewed pull requests and `synthetic` for demo or hypothetical cases. A run without `source` is treated as `synthetic`.
+- `model` is the model that produced `ai_action`. It is required for `real` runs.
+- `--source real` measures only real cases and `--model <id>` measures one model. By default every run counts, and the script prints a note when synthetic runs are included.
+- A rule measured with runs from several models gets a warning: calibration done with one model does not transfer to another.
+- In production, only real cases from the current model should justify a promotion. Changing the model or the prompt means the rule has to be calibrated again.
+
 ## Initial candidates
 
 | Rule | Current stage | Next step |
 | --- | --- | --- |
-| `security-sql-injection` | `shadow` | Candidate for `block` after more matching cases. |
-| `payment-idempotency` | `shadow` | Candidate for `warn`; needs more cases to reduce false negatives. |
+| `security-sql-injection` | `shadow` | Keep in `shadow` until it reaches 10 reviewed cases within the limits above. It has 3, all synthetic. |
+| `payment-idempotency` | `shadow` | Keep in `shadow`: 3 cases and 66.7% agreement are below the minimums for `warn` (5 cases, 70%). |
 | `tests-missing-critical-path` | `shadow` | Keep observing; false positives are still too likely. |
 
 ## Override rule
