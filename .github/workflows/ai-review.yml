@@ -95,7 +95,7 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
           if [ -f ai-review-verdict.json ]; then
-            python scripts/render_ai_review_comment.py ai-review-verdict.json --mode shadow > ai-review-comment.md
+            python scripts/render_ai_review_comment.py ai-review-verdict.json --mode shadow --policy > ai-review-comment.md
           else
             {
               echo "## Revision con IA"
