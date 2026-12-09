@@ -58,7 +58,7 @@ In every stage, invalid JSON or a broken workflow still fails CI. Only the model
 | `shadow` to `warn` | 5 reviewed cases | At least 70% | At most 25% | Tracked, not blocking |
 | `warn` to `block` | 10 reviewed cases | At least 90% | At most 5% | At most 10% |
 
-`scripts/measure_gate_metrics.py` applies these thresholds. Run it with `python scripts/measure_gate_metrics.py samples/ci/gate-runs.json`.
+`scripts/measure_gate_metrics.py` applies these thresholds by default (`--criteria demo`). Run it with `python scripts/measure_gate_metrics.py samples/ci/gate-runs.json`. For production use, see the strict criteria below.
 
 ### How the numbers are produced today
 
@@ -73,6 +73,37 @@ In every stage, invalid JSON or a broken workflow still fails CI. Only the model
 - `--source real` measures only real cases and `--model <id>` measures one model. By default every run counts, and the script prints a note when synthetic runs are included.
 - A rule measured with runs from several models gets a warning: calibration done with one model does not transfer to another.
 - In production, only real cases from the current model should justify a promotion. Changing the model or the prompt means the rule has to be calibrated again.
+
+## Strict criteria for production
+
+The thresholds above are demo thresholds: they compare observed rates, and with 5 or 10 cases an observed rate says little. With 10 cases and no false positives, the real false positive rate could still be around 28% at 95% confidence.
+
+`python scripts/measure_gate_metrics.py samples/ci/gate-runs.json --criteria strict` applies interval-based criteria instead:
+
+| Promotion | Agreement | Hard false positives | False positives (observed) | False negatives (observed) |
+| --- | --- | --- | --- | --- |
+| `shadow` to `warn` | 95% lower bound at least 60% | Not restricted | At most 25% | Tracked, not blocking |
+| `warn` to `block` | 95% lower bound at least 80% | None | At most 5% | At most 10% |
+
+- The lower bound is the Wilson score interval at 95% confidence. It shrinks the observed agreement when there are few cases, so a handful of lucky cases cannot promote a rule.
+- A **hard false positive** is a case where the AI asked for two levels more than the human: `block` against `pass` or `report`. A **soft** false positive (`block` against `warn`, or `warn` against `pass`) still counts as a false positive, but does not prevent blocking by itself.
+- The minimum number of cases follows from the lower bound. With every case in agreement, `warn` needs 6 cases and `block` needs 16.
+
+| Agreement | 95% lower bound |
+| --- | --- |
+| 5 of 5 | 56.6% |
+| 6 of 6 | 61.0% |
+| 9 of 10 | 59.6% |
+| 10 of 10 | 72.2% |
+| 15 of 15 | 79.6% |
+| 16 of 16 | 80.6% |
+| 20 of 20 | 83.9% |
+
+Limits of these criteria:
+
+- The false positive and false negative limits still use observed rates. Certifying a false positive rate of 5% with confidence would need about 73 cases without a single false positive.
+- The numbers are starting points. Adjust them with real data and by risk, for example stricter for security rules than for style rules.
+- The criteria do not make the model more accurate. They only measure more honestly whether it can be trusted.
 
 ## Initial candidates
 

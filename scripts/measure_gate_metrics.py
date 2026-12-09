@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 from collections import defaultdict
+from math import sqrt
 from pathlib import Path
 from typing import Any
 
@@ -24,6 +25,15 @@ BLOCK_MIN_CASES = 10
 BLOCK_MIN_AGREEMENT = 0.90
 BLOCK_MAX_FALSE_POSITIVES = 0.05
 BLOCK_MAX_FALSE_NEGATIVES = 0.10
+
+# Strict criteria (`--criteria strict`): the agreement bar applies to the lower
+# bound of a 95% Wilson interval instead of the observed rate, so a handful of
+# lucky cases cannot promote a rule. Blocking also forbids hard false positives.
+# Keep in sync with docs/promotion-criteria.md.
+Z_95 = 1.96
+STRICT_WARN_MIN_AGREEMENT_LOWER = 0.60
+STRICT_BLOCK_MIN_AGREEMENT_LOWER = 0.80
+CRITERIA = ("demo", "strict")
 
 # Where a gate run comes from. Runs without `source` are treated as synthetic,
 # the conservative choice for data of unknown provenance.
@@ -140,6 +150,20 @@ def classify(run: dict[str, Any]) -> str:
     return "false_negative"
 
 
+def is_hard_false_positive(run: dict[str, Any]) -> bool:
+    """The AI asked for two levels more than the human, for example block against pass."""
+    return ACTION_LEVELS[run["ai_action"]] - ACTION_LEVELS[run["human_action"]] >= 2
+
+
+def wilson_lower_bound(successes: int, total: int, z: float = Z_95) -> float:
+    """Lower end of the Wilson score interval for a proportion."""
+    rate = successes / total
+    z_squared = z * z
+    centre = rate + z_squared / (2 * total)
+    margin = z * sqrt(rate * (1 - rate) / total + z_squared / (4 * total * total))
+    return (centre - margin) / (1 + z_squared / total)
+
+
 def percent(part: int, total: int) -> str:
     return f"{(part / total) * 100:.1f}%"
 
@@ -166,7 +190,35 @@ def promotion_hint(total: int, agreement: int, false_positive: int, false_negati
     return "keep: shadow"
 
 
-def print_metrics(runs: list[dict[str, Any]]) -> None:
+def strict_promotion_hint(
+    total: int,
+    agreement: int,
+    false_positive: int,
+    hard_false_positive: int,
+    false_negative: int,
+) -> str:
+    """Interval-based thresholds from docs/promotion-criteria.md (`--criteria strict`)."""
+    agreement_lower = wilson_lower_bound(agreement, total)
+    false_positive_rate = false_positive / total
+    false_negative_rate = false_negative / total
+
+    if (
+        agreement_lower >= STRICT_BLOCK_MIN_AGREEMENT_LOWER
+        and hard_false_positive == 0
+        and false_positive_rate <= BLOCK_MAX_FALSE_POSITIVES
+        and false_negative_rate <= BLOCK_MAX_FALSE_NEGATIVES
+    ):
+        return "candidate: block"
+    if (
+        agreement_lower >= STRICT_WARN_MIN_AGREEMENT_LOWER
+        and false_positive_rate <= WARN_MAX_FALSE_POSITIVES
+    ):
+        return "candidate: warn"
+    return "keep: shadow"
+
+
+def print_metrics(runs: list[dict[str, Any]], criteria: str = "demo") -> None:
+    strict = criteria == "strict"
     by_rule: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for run in runs:
         by_rule[run["rule"]].append(run)
@@ -179,8 +231,12 @@ def print_metrics(runs: list[dict[str, Any]]) -> None:
     print(f"Gate runs: {total}")
     print(f"Sources: {describe_sources(runs)}")
     print(f"Models: {describe_models(runs)}")
+    if strict:
+        print("Criteria: strict (95% lower bound of agreement; no hard false positives to block)")
     print(f"Operational agreement: {totals['agreement']}/{total} ({percent(totals['agreement'], total)})")
     print(f"False positives: {totals['false_positive']}")
+    if strict:
+        print(f"Hard false positives: {sum(1 for run in runs if is_hard_false_positive(run))}")
     print(f"False negatives: {totals['false_negative']}")
     print("Decision: keep the gate in shadow except rules with strong agreement.")
     if any(run_source(run) == "synthetic" for run in runs):
@@ -195,19 +251,37 @@ def print_metrics(runs: list[dict[str, Any]]) -> None:
             rule_totals[classify(run)] += 1
 
         count = len(rule_runs)
-        hint = promotion_hint(
-            count,
-            rule_totals["agreement"],
-            rule_totals["false_positive"],
-            rule_totals["false_negative"],
-        )
-        print(
-            "- "
-            f"{rule}: {rule_totals['agreement']}/{count} agreement "
-            f"({percent(rule_totals['agreement'], count)}), "
-            f"FP {rule_totals['false_positive']}, "
-            f"FN {rule_totals['false_negative']} -> {hint}"
-        )
+        if strict:
+            hard = sum(1 for run in rule_runs if is_hard_false_positive(run))
+            hint = strict_promotion_hint(
+                count,
+                rule_totals["agreement"],
+                rule_totals["false_positive"],
+                hard,
+                rule_totals["false_negative"],
+            )
+            lower = wilson_lower_bound(rule_totals["agreement"], count)
+            print(
+                "- "
+                f"{rule}: {rule_totals['agreement']}/{count} agreement "
+                f"({percent(rule_totals['agreement'], count)}, 95% lower bound {lower * 100:.1f}%), "
+                f"FP {rule_totals['false_positive']} (hard {hard}), "
+                f"FN {rule_totals['false_negative']} -> {hint}"
+            )
+        else:
+            hint = promotion_hint(
+                count,
+                rule_totals["agreement"],
+                rule_totals["false_positive"],
+                rule_totals["false_negative"],
+            )
+            print(
+                "- "
+                f"{rule}: {rule_totals['agreement']}/{count} agreement "
+                f"({percent(rule_totals['agreement'], count)}), "
+                f"FP {rule_totals['false_positive']}, "
+                f"FN {rule_totals['false_negative']} -> {hint}"
+            )
         models = recorded_models(rule_runs)
         if len(models) > 1:
             print(
@@ -229,6 +303,13 @@ def parse_args() -> argparse.Namespace:
         "--model",
         help="Count only runs produced by this model, for example baidu/ernie-5.5-flash-preview.",
     )
+    parser.add_argument(
+        "--criteria",
+        choices=CRITERIA,
+        default="demo",
+        help="Promotion criteria: `demo` uses observed rates, `strict` uses 95%% confidence "
+        "lower bounds and forbids hard false positives to block (default: %(default)s).",
+    )
     return parser.parse_args()
 
 
@@ -245,7 +326,7 @@ def main() -> int:
         print(f"No gate runs match the filters (source={args.source}, model={args.model or 'any'}).")
         return 1
 
-    print_metrics(runs)
+    print_metrics(runs, args.criteria)
     return 0
 
 
