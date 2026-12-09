@@ -1,0 +1,69 @@
+name: Capture gate decisions
+
+# When a pull request closes, turn the reviewer's `gate:<rule>:<action>` labels
+# and the model's verdict into gate-runs rows. The rows are kept as an artifact;
+# nothing is committed. See docs/promotion-criteria.md.
+
+on:
+  pull_request:
+    types: [closed]
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  capture:
+    name: Capture reviewer decisions
+    # Pull requests from forks do not get a token that can read other runs.
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Download the verdict of the last review
+        id: verdict
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          run_id=$(gh run list --workflow ai-review.yml --commit "$HEAD_SHA" --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+          if [ -z "$run_id" ]; then
+            echo "No AI review run found for $HEAD_SHA; nothing to capture."
+            echo "found=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if gh run download "$run_id" --name ai-review-verdict --dir verdict; then
+            echo "found=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "The review run $run_id has no verdict artifact; nothing to capture."
+            echo "found=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Capture decisions from labels
+        if: steps.verdict.outputs.found == 'true'
+        env:
+          LABELS_JSON: ${{ toJson(github.event.pull_request.labels.*.name) }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          mkdir -p captured
+          python scripts/capture_gate_run.py \
+            --verdict verdict/ai-review-verdict.json \
+            --labels-json "$LABELS_JSON" \
+            --pr "$PR_NUMBER" \
+            --out "captured/pr-$PR_NUMBER.json"
+
+      - name: Keep the captured rows
+        if: steps.verdict.outputs.found == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: gate-run-pr-${{ github.event.pull_request.number }}
+          path: captured/
+          if-no-files-found: ignore
+          retention-days: 90
