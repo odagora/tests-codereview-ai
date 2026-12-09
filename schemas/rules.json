@@ -1,0 +1,24 @@
+{
+  "schema_version": "1.0",
+  "rules": [
+    {
+      "id": "security-sql-injection",
+      "category": "security",
+      "description": "SQL built from untrusted input by concatenation or string interpolation."
+    },
+    {
+      "id": "payment-idempotency",
+      "category": "correctness",
+      "description": "Payment creation or retry without a real idempotency guarantee."
+    },
+    {
+      "id": "tests-missing-critical-path",
+      "category": "tests",
+      "description": "Risky behavior added by the diff without tests for its critical path."
+    },
+    {
+      "id": "other",
+      "description": "Anything that does not fit another rule. It is never promoted beyond shadow."
+    }
+  ]
+}
