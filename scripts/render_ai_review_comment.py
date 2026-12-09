@@ -98,7 +98,7 @@ def render_comment(verdict: dict[str, Any], mode: str, policy: dict[str, Any] | 
     lines = [
         "## Revision con IA",
         "",
-        f"**Modo de rollout:** `{mode}`",
+        f"**Modo de rollout:** `{mode if policy is None else 'por regla'}`",
         f"**Veredicto solicitado por el modelo:** `{action}`",
         f"**Modelo:** `{model}`",
         "",

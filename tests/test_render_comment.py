@@ -40,6 +40,8 @@ class RenderPolicyTests(unittest.TestCase):
         out = render.render_comment(
             verdict("security-sql-injection"), "shadow", policy(security_sql_injection="block"))
         self.assertIn("Etapa: `block` | Resultado: hace fallar el check", out)
+        self.assertIn("**Modo de rollout:** `por regla`", out)
+        self.assertNotIn("`shadow`\n", out.split("###")[0])
         self.assertIn("1 hallazgo(s) pertenecen a reglas en etapa `block`", out)
 
     def test_each_finding_shows_its_own_rule(self):
