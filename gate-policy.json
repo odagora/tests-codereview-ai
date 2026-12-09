@@ -2,7 +2,7 @@
   "schema_version": "1.0",
   "default_stage": "shadow",
   "rules": {
-    "security-sql-injection": { "stage": "shadow" },
+    "security-sql-injection": { "stage": "block" },
     "payment-idempotency": { "stage": "shadow" },
     "tests-missing-critical-path": { "stage": "shadow" },
     "other": { "stage": "shadow" }
