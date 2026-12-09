@@ -12,10 +12,29 @@ TOP_LEVEL_ACTIONS = {"pass", "warn", "block"}
 FINDING_ACTIONS = {"report", "warn", "block"}
 SEVERITIES = {"low", "medium", "high"}
 CATEGORIES = {"security", "correctness", "tests", "maintainability", "unknown"}
+SCHEMA_VERSION = "1.1"
+DEFAULT_RULES_PATH = Path(__file__).resolve().parent.parent / "schemas" / "rules.json"
 
 
 class ValidationError(Exception):
     pass
+
+
+def load_rule_ids(path: Path = DEFAULT_RULES_PATH) -> set[str]:
+    """Rule ids of the closed catalogue that findings must pick from."""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except OSError as exc:
+        raise ValidationError(f"Could not read the rule catalogue {path}: {exc}") from exc
+    except json.JSONDecodeError as exc:
+        raise ValidationError(f"The rule catalogue {path} is not valid JSON: {exc}") from exc
+    rules = data.get("rules") if isinstance(data, dict) else None
+    if not isinstance(rules, list) or not rules:
+        raise ValidationError(f"The rule catalogue {path} must contain a non-empty `rules` array.")
+    ids = {rule.get("id") for rule in rules if isinstance(rule, dict)}
+    if not ids or not all(isinstance(rule_id, str) and rule_id for rule_id in ids):
+        raise ValidationError(f"Every rule in {path} needs a non-empty string `id`.")
+    return ids
 
 
 def load_json(path: Path) -> dict[str, Any]:
@@ -37,11 +56,14 @@ def require_string(data: dict[str, Any], key: str) -> str:
     return value
 
 
-def validate_finding(finding: Any, index: int) -> None:
+def validate_finding(finding: Any, index: int, rule_ids: set[str]) -> None:
     if not isinstance(finding, dict):
         raise ValidationError(f"findings[{index}] must be an object.")
 
     require_string(finding, "id")
+    rule_id = require_string(finding, "rule_id")
+    if rule_id not in rule_ids:
+        raise ValidationError(f"findings[{index}].rule_id has unsupported value `{rule_id}`.")
     require_string(finding, "title")
     severity = require_string(finding, "severity")
     category = require_string(finding, "category")
@@ -61,10 +83,13 @@ def validate_finding(finding: Any, index: int) -> None:
         raise ValidationError(f"findings[{index}].action has unsupported value `{action}`.")
 
 
-def validate_verdict(verdict: dict[str, Any]) -> None:
+def validate_verdict(verdict: dict[str, Any], rule_ids: set[str] | None = None) -> None:
+    if rule_ids is None:
+        rule_ids = load_rule_ids()
+
     schema_version = require_string(verdict, "schema_version")
-    if schema_version != "1.0":
-        raise ValidationError("schema_version must be `1.0`.")
+    if schema_version != SCHEMA_VERSION:
+        raise ValidationError(f"schema_version must be `{SCHEMA_VERSION}`.")
 
     review_mode = require_string(verdict, "review_mode")
     if review_mode != "pull_request":
@@ -81,7 +106,7 @@ def validate_verdict(verdict: dict[str, Any]) -> None:
     if not isinstance(findings, list):
         raise ValidationError("findings must be an array.")
     for index, finding in enumerate(findings):
-        validate_finding(finding, index)
+        validate_finding(finding, index, rule_ids)
 
     if action == "pass" and findings:
         raise ValidationError("action cannot be `pass` when findings are present.")
