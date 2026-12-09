@@ -26,7 +26,7 @@
       "category": "security",
       "ai_action": "block",
       "human_action": "block",
-      "lesson": "Repeated agreement makes this rule a candidate for blocking."
+      "lesson": "Repeated agreement is a good sign, but the rule needs more reviewed cases before it can be promoted."
     },
     {
       "id": "run-004",

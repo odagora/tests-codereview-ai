@@ -43,9 +43,11 @@ This turns the class 15 PR comment into measurable evidence. Instead of asking "
 
 | Stage | CI behavior | PR behavior | When to use |
 | --- | --- | --- | --- |
-| `shadow` | Runs and records results. | Does not comment or block. | New or uncalibrated rules. |
-| `warn` | Runs and records results. | May comment with reviewer-friendly evidence. | Useful findings with tolerable false positives. |
+| `shadow` | Runs, records results and never fails the check on model judgment. | Leaves a reviewer-friendly comment labeled `shadow`. The findings are calibration evidence, not requests for change. | New or uncalibrated rules. |
+| `warn` | Runs, records results and never fails the check on model judgment. | The comment presents the findings as warnings the author is expected to address. | Useful findings with tolerable false positives. |
 | `block` | Fails the check for selected findings. | Prevents merge until fixed or overridden. | Stable, high-severity rules with strong agreement. |
+
+In every stage, invalid JSON or a broken workflow still fails CI. Only the model's judgment is kept from failing the check before `block`.
 
 ## Promotion thresholds
 
@@ -53,6 +55,14 @@ This turns the class 15 PR comment into measurable evidence. Instead of asking "
 | --- | --- | --- | --- | --- |
 | `shadow` to `warn` | 5 reviewed cases | At least 70% | At most 25% | Tracked, not blocking |
 | `warn` to `block` | 10 reviewed cases | At least 90% | At most 5% | At most 10% |
+
+`scripts/measure_gate_metrics.py` applies these thresholds. Run it with `python scripts/measure_gate_metrics.py samples/ci/gate-runs.json`.
+
+### How the numbers are produced today
+
+- The measurement is manual. The workflow does not call the script and does not write to `samples/ci/gate-runs.json`. A person adds each gate run and fills in `human_action`.
+- The script reports agreement rate, false positives and false negatives per rule. It does not compute Cohen's kappa.
+- The dataset in `samples/ci/gate-runs.json` is a small class demo. With fewer cases than the minimums above, every rule stays in `shadow`, even when agreement is 100%.
 
 ## Initial candidates
 

@@ -16,6 +16,15 @@ ACTION_LEVELS = {
     "block": 2,
 }
 
+# Promotion thresholds. Keep in sync with docs/promotion-criteria.md.
+WARN_MIN_CASES = 5
+WARN_MIN_AGREEMENT = 0.70
+WARN_MAX_FALSE_POSITIVES = 0.25
+BLOCK_MIN_CASES = 10
+BLOCK_MIN_AGREEMENT = 0.90
+BLOCK_MAX_FALSE_POSITIVES = 0.05
+BLOCK_MAX_FALSE_NEGATIVES = 0.10
+
 
 class MetricsError(Exception):
     pass
@@ -82,13 +91,23 @@ def percent(part: int, total: int) -> str:
 
 
 def promotion_hint(total: int, agreement: int, false_positive: int, false_negative: int) -> str:
+    """Apply the thresholds documented in docs/promotion-criteria.md."""
     agreement_rate = agreement / total
     false_positive_rate = false_positive / total
     false_negative_rate = false_negative / total
 
-    if total >= 3 and agreement_rate >= 0.9 and false_positive_rate == 0 and false_negative_rate <= 0.1:
+    if (
+        total >= BLOCK_MIN_CASES
+        and agreement_rate >= BLOCK_MIN_AGREEMENT
+        and false_positive_rate <= BLOCK_MAX_FALSE_POSITIVES
+        and false_negative_rate <= BLOCK_MAX_FALSE_NEGATIVES
+    ):
         return "candidate: block"
-    if total >= 2 and agreement_rate >= 0.7 and false_positive_rate <= 0.25:
+    if (
+        total >= WARN_MIN_CASES
+        and agreement_rate >= WARN_MIN_AGREEMENT
+        and false_positive_rate <= WARN_MAX_FALSE_POSITIVES
+    ):
         return "candidate: warn"
     return "keep: shadow"
 
