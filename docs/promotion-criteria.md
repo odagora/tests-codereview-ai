@@ -116,3 +116,15 @@ Limits of these criteria:
 ## Override rule
 
 Any blocking rule must have a documented human override path. An override is not a failure of the process; it becomes labeled data for the next calibration pass.
+
+## Enforcing the policy per rule
+
+Promotion is decided per rule, not for the whole gate. `gate-policy.json` holds the stage of each rule from `schemas/rules.json`, and `scripts/apply_gate_policy.py` applies it after the verdict is validated.
+
+- A finding fails the check only if the model asked for `block`, its rule is in stage `block` and no override is active. The exit code is 2 in that case.
+- Rules not listed use `default_stage`. The `other` rule is always `shadow`.
+- `--override` records findings that would block instead of failing. Use it for an emergency, and record why in the pull request.
+- A rule can carry `calibrated_with` (`model` and `prompt_sha`) to note which model and prompt its numbers came from. Today it is documentation only: nothing compares it with the running model.
+- Every rule starts in `shadow`. Promoting one means editing `gate-policy.json` in a reviewed pull request, ideally owned through CODEOWNERS.
+
+Not implemented yet: capturing human decisions automatically (for example from PR labels), demoting a rule when its recent results degrade, and weighted kappa.
