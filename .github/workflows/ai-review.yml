@@ -45,7 +45,7 @@ jobs:
             --diff pr.diff \
             --out ai-review-verdict.json
 
-      - name: Validate AI verdict in shadow mode
+      - name: Validate AI verdict and apply gate policy
         run: |
           set +e
           python scripts/validate_ai_review.py ai-review-verdict.json > ai-review-summary.txt
@@ -55,9 +55,15 @@ jobs:
           if [ "$status" -eq 1 ]; then
             exit 1
           fi
-          if [ "$status" -eq 2 ]; then
+          if [ "$status" -eq 0 ] || [ "$status" -eq 2 ]; then
             echo
-            echo "Shadow mode: the model requested block, but this rollout stage records only."
+            set +e
+            python scripts/apply_gate_policy.py ai-review-verdict.json | tee -a ai-review-summary.txt
+            policy_status=${PIPESTATUS[0]}
+            set -e
+            if [ "$policy_status" -ne 0 ]; then
+              exit "$policy_status"
+            fi
           fi
 
       - name: Publish job summary
@@ -82,6 +88,15 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Keep the verdict for later calibration
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ai-review-verdict
+          path: ai-review-verdict.json
+          if-no-files-found: ignore
+          retention-days: 90
+
       - name: Comment shadow review on pull request
         if: always()
         env:
@@ -89,7 +104,7 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
           if [ -f ai-review-verdict.json ]; then
-            python scripts/render_ai_review_comment.py ai-review-verdict.json --mode shadow > ai-review-comment.md
+            python scripts/render_ai_review_comment.py ai-review-verdict.json --mode shadow --policy > ai-review-comment.md
           else
             {
               echo "## Revision con IA"

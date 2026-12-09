@@ -24,3 +24,12 @@ Policy:
 - Use top-level `action: "pass"` if there are no findings.
 
 Every finding must cite a file and line from the diff.
+
+Rules:
+
+Every finding must carry a `rule_id` from this closed list. Pick the most specific rule that applies, and use `other` only when none fits.
+
+- `security-sql-injection`: SQL built from untrusted input by concatenation or string interpolation.
+- `payment-idempotency`: payment creation or retry without a real idempotency guarantee.
+- `tests-missing-critical-path`: risky behavior added by the diff without tests for its critical path.
+- `other`: anything that does not fit another rule.
