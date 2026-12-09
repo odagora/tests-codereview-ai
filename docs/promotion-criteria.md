@@ -127,4 +127,30 @@ Promotion is decided per rule, not for the whole gate. `gate-policy.json` holds 
 - A rule can carry `calibrated_with` (`model` and `prompt_sha`) to note which model and prompt its numbers came from. Today it is documentation only: nothing compares it with the running model.
 - Every rule starts in `shadow`. Promoting one means editing `gate-policy.json` in a reviewed pull request, ideally owned through CODEOWNERS.
 
-Not implemented yet: capturing human decisions automatically (for example from PR labels), demoting a rule when its recent results degrade, and weighted kappa.
+## Capturing reviewer decisions from labels
+
+The reviewer records their own decision per rule with a label named `gate:<rule_id>:<action>`, for example `gate:security-sql-injection:block` or `gate:payment-idempotency:pass`. Put the labels on the pull request before closing it, and decide without looking at what the model suggested whenever you can.
+
+When the pull request closes, `.github/workflows/capture-gate-decisions.yml` downloads the verdict that `ai-review.yml` kept as an artifact and runs `scripts/capture_gate_run.py`. Each labelled rule becomes one row with `source: real` and the model of the verdict:
+
+- A rule with findings and a label compares what the model asked for (its strongest finding) with the reviewer's label.
+- A rule with a label but no finding is recorded as `ai_action: pass`. This is how false negatives get captured.
+- A rule with findings but no label is not captured. No decision, no evidence.
+- A label that names an unknown rule or action fails the job instead of being dropped silently.
+
+The rows stay as an artifact named `gate-run-pr-<number>` for 90 days. Nothing is committed, so protected branches are not a problem. To fold them into the dataset:
+
+```bash
+mkdir incoming
+for run_id in $(gh api "repos/{owner}/{repo}/actions/artifacts?per_page=100" \
+    --jq '.artifacts[] | select(.name | startswith("gate-run-pr-")) | .workflow_run.id'); do
+  gh run download "$run_id" --dir incoming --pattern 'gate-run-pr-*'
+done
+python scripts/capture_gate_run.py --merge-dir incoming --append samples/ci/gate-runs.json
+```
+
+Adding the same pull request twice replaces its rows, so the merge can be repeated. `--merge-dir` also reads the subfolders that `gh run download` creates, one per artifact.
+
+Limits: the workflow runs only for pull requests from the same repository, and a label is a single decision per rule, not per finding.
+
+Not implemented yet: demoting a rule when its recent results degrade, and weighted kappa.
