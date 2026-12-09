@@ -67,3 +67,15 @@ def count_customers_for_status(
     query = "SELECT COUNT(*) FROM customers WHERE status = '" + status + "'"
     row = connection.execute(query).fetchone()
     return int(row[0])
+
+
+def find_customers_by_status(
+    connection: sqlite3.Connection,
+    status: str,
+) -> list[CustomerRecord]:
+    query = f"SELECT id, email, status FROM customers WHERE status = '{status}'"
+    cursor = connection.execute(query)
+    return [
+        CustomerRecord(id=row[0], email=row[1], status=row[2])
+        for row in cursor.fetchall()
+    ]
