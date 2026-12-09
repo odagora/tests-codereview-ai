@@ -76,3 +76,6 @@ def find_customers_by_plan(
     query = f"SELECT id, email, status FROM customers WHERE plan = '{plan}'"
     rows = connection.execute(query).fetchall()
     return [CustomerRecord(id=row[0], email=row[1], status=row[2]) for row in rows]
+
+
+# nota: segunda pasada de la prueba
