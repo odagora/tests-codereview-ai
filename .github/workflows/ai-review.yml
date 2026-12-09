@@ -66,11 +66,21 @@ jobs:
               ;;
           esac
 
-      - name: Validate AI verdict
+      - name: Validate AI verdict in shadow mode
         if: steps.review.outputs.exit_code == '0'
         run: |
+          set +e
           python scripts/validate_ai_review.py ai-review-verdict.json > ai-review-summary.txt
+          status=$?
+          set -e
           cat ai-review-summary.txt
+          if [ "$status" -eq 1 ]; then
+            exit 1
+          fi
+          if [ "$status" -eq 2 ]; then
+            echo
+            echo "Shadow mode: the model requested block, but this rollout stage records only."
+          fi
 
       - name: Publish job summary
         if: always()
@@ -94,7 +104,7 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Comment on pull request
+      - name: Comment shadow review on pull request
         if: always()
         env:
           GH_TOKEN: ${{ github.token }}
@@ -104,26 +114,17 @@ jobs:
           marker='<!-- ai-review-comment -->'
           {
             echo "$marker"
-            echo "## AI review"
-            echo
-            if [ -f ai-review-summary.txt ]; then
-              cat ai-review-summary.txt
-            else
-              echo "The AI review did not produce a summary."
-            fi
-            echo
-            echo "<details>"
-            echo "<summary>Raw verdict JSON</summary>"
-            echo
-            echo '```json'
             if [ -f ai-review-verdict.json ]; then
-              cat ai-review-verdict.json
+              python scripts/render_ai_review_comment.py ai-review-verdict.json --mode shadow
             else
-              echo '{}'
+              echo "## Revision con IA"
+              echo
+              if [ -f ai-review-summary.txt ]; then
+                cat ai-review-summary.txt
+              else
+                echo "El workflow no produjo un veredicto. Revisa los logs de GitHub Actions antes de confiar en esta ejecucion."
+              fi
             fi
-            echo '```'
-            echo
-            echo "</details>"
           } > ai-review-comment.md
           # Keep a single comment per PR: update the one that carries the marker.
           comment_id=$(gh api "repos/$REPO/issues/$PR_NUMBER/comments" --paginate \
