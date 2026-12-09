@@ -358,7 +358,7 @@ def normalize_verdict_action(verdict: dict[str, Any]) -> None:
 
 def empty_verdict(model: str, excluded: list[str]) -> dict[str, Any]:
     return {
-        "schema_version": "1.0",
+        "schema_version": "1.1",
         "review_mode": "pull_request",
         "model": model,
         "diff_summary": (

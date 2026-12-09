@@ -322,13 +322,13 @@ class MainExitCodeTests(unittest.TestCase):
 
     def test_successful_review_normalizes_line_and_action(self):
         model_verdict = {
-            "schema_version": "1.0",
+            "schema_version": "1.1",
             "review_mode": "pull_request",
             "model": "ignored",
             "diff_summary": "summary",
             "action": "pass",
             "findings": [{
-                "id": "F-1", "title": "t", "severity": "high", "category": "security",
+                "id": "F-1", "rule_id": "security-sql-injection", "title": "t", "severity": "high", "category": "security",
                 "file": "a.py", "line": 50, "evidence": "z = 3", "recommendation": "r", "action": "block",
             }],
         }
@@ -356,14 +356,14 @@ class MainExitCodeTests(unittest.TestCase):
 class ValidatorExitCodeTests(unittest.TestCase):
     def verdict(self, action, finding_actions=()):
         return {
-            "schema_version": "1.0",
+            "schema_version": "1.1",
             "review_mode": "pull_request",
             "model": "m",
             "diff_summary": "s",
             "action": action,
             "findings": [
                 {
-                    "id": f"F-{i}", "title": "t", "severity": "low", "category": "tests",
+                    "id": f"F-{i}", "rule_id": "other", "title": "t", "severity": "low", "category": "tests",
                     "file": "a.py", "line": 1, "evidence": "e", "recommendation": "r", "action": a,
                 }
                 for i, a in enumerate(finding_actions)
