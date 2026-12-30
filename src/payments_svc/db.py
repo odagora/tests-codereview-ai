@@ -83,3 +83,6 @@ def count_customers_for_status(
     query = "SELECT COUNT(*) FROM customers WHERE status = '" + status + "'"
     row = connection.execute(query).fetchone()
     return int(row[0])
+
+
+# Intentional smoke check for AI review routing (security-sensitive path).
