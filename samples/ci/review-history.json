@@ -42,6 +42,19 @@
       "outcome": "agreement",
       "lesson": "Una ruta de reembolso que puede aprobar mas que el saldo reembolsable restante debe bloquear.",
       "improvement": "Mantener refunds en la ruta de modelo fuerte y exigir evidencia directa de saldo para bloquear."
+    },
+    {
+      "case_id": "n18-missing-test-block-vs-warn",
+      "source": "manual-override",
+      "route": "fast",
+      "model": "openrouter-configured",
+      "rule": "missing-tests",
+      "category": "tests",
+      "model_action": "block",
+      "human_action": "warn",
+      "outcome": "false_positive",
+      "lesson": "El revisor bloqueo por tests faltantes en un cambio que solo ameritaba advertencia.",
+      "improvement": "Acotar la regla de tests faltantes: bloquear solo en rutas de dinero o seguridad."
     }
   ]
 }
