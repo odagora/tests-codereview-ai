@@ -63,6 +63,18 @@ jobs:
             echo "Shadow mode: the model requested block, but this rollout stage records only."
           fi
 
+      - name: Build review history draft
+        if: always()
+        run: |
+          if [ -f ai-review-plan.json ] && [ -f ai-review-verdict.json ]; then
+            python scripts/capture_review_case.py \
+              --plan ai-review-plan.json \
+              --verdict ai-review-verdict.json \
+              --pr-number "${{ github.event.pull_request.number }}" \
+              --draft \
+              --out ai-review-history-draft.json || echo "Could not build review history draft."
+          fi
+
       - name: Publish job summary
         if: always()
         run: |
@@ -101,6 +113,15 @@ jobs:
               echo '{}'
             fi
             echo '```'
+            echo
+            echo "### History draft"
+            echo '```json'
+            if [ -f ai-review-history-draft.json ]; then
+              cat ai-review-history-draft.json
+            else
+              echo '{}'
+            fi
+            echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Comment shadow review on pull request
@@ -119,3 +140,17 @@ jobs:
             } > ai-review-comment.md
           fi
           gh pr comment "$PR_NUMBER" --body-file ai-review-comment.md
+
+      - name: Upload AI review artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ai-review-output
+          path: |
+            ai-review-plan.json
+            ai-review-verdict.json
+            ai-review-summary.txt
+            ai-review-regression-report.txt
+            ai-review-history-draft.json
+            ai-review-comment.md
+          if-no-files-found: warn

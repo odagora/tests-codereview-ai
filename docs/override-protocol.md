@@ -40,6 +40,29 @@ The team uses the file to make safer changes:
 | Model passes a risky refund edge case. | Change `pass` to `block`. | Add a refund-specific instruction and keep refunds on the strong route. |
 | Model reports noise on docs-only changes. | Change `warn` to `pass`. | Keep docs-only route separate and ask for no findings unless docs change operational behavior. |
 
+## Automated capture
+
+The workflow uploads `ai-review-plan.json`, `ai-review-verdict.json`, and a draft
+`ai-review-history-draft.json` with the automatic fields filled (`route`, `model`,
+`category`, `model_action`, `pr_number`, `source`).
+
+After the human decision, complete the case and append it to the history:
+
+```bash
+python scripts/capture_review_case.py \
+  --plan ai-review-plan.json \
+  --verdict ai-review-verdict.json \
+  --case-id n18-example \
+  --rule missing-tests \
+  --human-action warn \
+  --lesson "..." \
+  --improvement "..."
+```
+
+The script derives `outcome` with `classify()`, validates the case, and appends it to
+`samples/ci/review-history.json`. Use `--dry-run` to preview the result without writing,
+or `--draft` to generate the draft without human fields.
+
 ## Rule of thumb
 
 Every override must answer one question:
