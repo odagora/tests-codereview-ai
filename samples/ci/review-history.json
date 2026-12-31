@@ -55,6 +55,20 @@
       "outcome": "false_positive",
       "lesson": "El revisor bloqueo por tests faltantes en un cambio que solo ameritaba advertencia.",
       "improvement": "Acotar la regla de tests faltantes: bloquear solo en rutas de dinero o seguridad."
+    },
+    {
+      "case_id": "n18-pr13-goodwill-refund-block",
+      "source": "github-pr",
+      "pr_number": 13,
+      "route": "payments-critical",
+      "model": "nvidia/nemotron-3.5-super-vl:free",
+      "rule": "refund-over-refund",
+      "category": "correctness",
+      "model_action": "block",
+      "human_action": "block",
+      "outcome": "agreement",
+      "lesson": "El revisor detecto que request_goodwill_refund aprueba un monto fijo sin validar el saldo reembolsable restante.",
+      "improvement": "Mantener refunds en la ruta de modelo fuerte y cubrir request_goodwill_refund con pruebas de saldo."
     }
   ]
 }
